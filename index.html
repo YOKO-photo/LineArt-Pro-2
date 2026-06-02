@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LineArt Pro - 写真から高精度な線画・CAD図面風イラストを生成</title>
+  <meta name="description" content="写真をアップロードするだけで、構造を捉えたミニマルでクリーンなベクター品質の線画・テクニカルイラストを瞬時に生成。完全ローカル処理でプライバシーも安心。">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind is avoided, standard elegant custom CSS styles.css will be loaded -->
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="dark-theme">
+  <!-- Layout Container -->
+  <div class="app-container">
+    
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo">
+        <i data-lucide="vector"></i>
+        <span>LineArt <span class="accent-text">Pro</span></span>
+        <span class="badge">v2.0</span>
+      </div>
+      
+      <!-- Quick Presets in Header for easy access -->
+      <div class="header-presets">
+        <span class="preset-label">クイックプリセット:</span>
+        <button class="preset-btn active" data-preset="default">標準</button>
+        <button class="preset-btn" data-preset="blueprint">CADブループリント</button>
+        <button class="preset-btn" data-preset="fine-detail">精密メカニカル</button>
+        <button class="preset-btn" data-preset="minimal-outline">ミニマルアウトライン</button>
+        <button class="preset-btn" data-preset="artistic-sketch">ラフスケッチ</button>
+      </div>
+
+      <div class="header-actions">
+        <button id="theme-toggle-btn" class="icon-btn" title="テーマ切り替え">
+          <i data-lucide="sun"></i>
+        </button>
+        <button id="reset-btn" class="btn btn-outline" disabled>
+          <i data-lucide="rotate-ccw"></i> リセット
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="app-main">
+      
+      <!-- Left Control Panel: Filters & Adjustments -->
+      <aside class="control-panel side-left">
+        <div class="panel-section">
+          <h3><i data-lucide="sliders"></i> 画像処理設定</h3>
+          
+          <!-- Edge Detection Algorithm Selector -->
+          <div class="control-group">
+            <label for="algo-select">エッジ検出アルゴリズム</label>
+            <div class="custom-select-wrapper">
+              <select id="algo-select">
+                <option value="adaptive" selected>Adaptive Threshold (適応型二値化 - 推奨)</option>
+                <option value="sobel">Sobel Filter (輪郭重視)</option>
+                <option value="dog">Difference of Gaussians (鉛筆画風)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h4><i data-lucide="wand-2"></i> 前処理フィルター</h4>
+          
+          <!-- Smoothing / Blur -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">平滑化 (ノイズ除去)</span>
+              <span id="blur-val" class="slider-value">2px</span>
+            </div>
+            <input type="range" id="blur-slider" min="0" max="10" step="0.5" value="2">
+            <span class="slider-hint">写真表面のざらつきや細かいテクスチャを取り除きます。</span>
+          </div>
+
+          <!-- Brightness -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">明るさ</span>
+              <span id="brightness-val" class="slider-value">0%</span>
+            </div>
+            <input type="range" id="brightness-slider" min="-100" max="100" step="1" value="0">
+          </div>
+
+          <!-- Contrast -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">コントラスト</span>
+              <span id="contrast-val" class="slider-value">0%</span>
+            </div>
+            <input type="range" id="contrast-slider" min="-100" max="100" step="1" value="0">
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h4><i data-lucide="bezier"></i> 線画細部調整</h4>
+
+          <!-- Threshold Sensitivity -->
+          <div class="slider-group" id="threshold-container">
+            <div class="slider-header">
+              <span class="slider-label">線のしきい値 (感度)</span>
+              <span id="threshold-val" class="slider-value">128</span>
+            </div>
+            <input type="range" id="threshold-slider" min="0" max="255" step="1" value="128">
+            <span class="slider-hint">値を小さくすると線が減り、大きくすると細かい輪郭が拾われます。</span>
+          </div>
+
+          <!-- Line Thickness / Dilation -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">線の太さ (Dilation)</span>
+              <span id="thickness-val" class="slider-value">1.0</span>
+            </div>
+            <input type="range" id="thickness-slider" min="0" max="3" step="0.5" value="0">
+            <span class="slider-hint">線のエッジを膨張させ、製図ペンのような太さに調整します。</span>
+          </div>
+
+          <!-- Line Density (specifically for DoG / adaptive parameters) -->
+          <div class="slider-group id-dog-only" style="display: none;">
+            <div class="slider-header">
+              <span class="slider-label">エッジ検出半径 (DoG)</span>
+              <span id="radius-val" class="slider-value">1.5</span>
+            </div>
+            <input type="range" id="radius-slider" min="0.5" max="5.0" step="0.1" value="1.5">
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h4><i data-lucide="palette"></i> スタイル & 背景</h4>
+          <div class="style-toggle-container">
+            <div class="toggle-group">
+              <label class="switch">
+                <input type="checkbox" id="invert-check">
+                <span class="toggle-slider"></span>
+              </label>
+              <span class="toggle-label">線を反転 (白線にする)</span>
+            </div>
+
+            <div class="toggle-group">
+              <label class="switch">
+                <input type="checkbox" id="transparent-check">
+                <span class="toggle-slider"></span>
+              </label>
+              <span class="toggle-label">背景を透明化</span>
+            </div>
+          </div>
+          
+          <div class="bg-color-selector">
+            <span class="label">背景塗りつぶし色:</span>
+            <div class="color-options">
+              <button class="color-btn active" data-color="#ffffff" style="background-color: #ffffff;" title="ホワイト"></button>
+              <button class="color-btn" data-color="#0a1128" style="background-color: #0a1128;" title="ダークブループリント"></button>
+              <button class="color-btn" data-color="#121212" style="background-color: #121212;" title="マットブラック"></button>
+              <button class="color-btn" data-color="transparent" style="background: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 10px 10px; background-position: 0 0, 0 5px, 5px -5px, -5px 0px;" title="透明"></button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Pane: Workspace Viewport -->
+      <section class="workspace-container">
+        
+        <!-- Drag & Drop Upload Overlay -->
+        <div id="drop-zone" class="drop-zone">
+          <div class="drop-zone-content">
+            <div class="upload-icon">
+              <i data-lucide="cloud-lightning"></i>
+            </div>
+            <h2>写真をドラッグ＆ドロップ</h2>
+            <p>または PC からファイルを選択</p>
+            <input type="file" id="file-input" accept="image/*" style="display: none;">
+            <button class="btn btn-primary" onclick="document.getElementById('file-input').click()">
+              <i data-lucide="image"></i> 写真を開く
+            </button>
+            <div class="sample-images">
+              <p class="sample-title">サンプル画像で試す:</p>
+              <div class="sample-list">
+                <button class="btn btn-xs btn-outline-sample" data-sample="camera">カメラ</button>
+                <button class="btn btn-xs btn-outline-sample" data-sample="watch">時計</button>
+                <button class="btn btn-xs btn-outline-sample" data-sample="engine">エンジン</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Editor Toolbar (Zoom, Pan, Draw, Erase) -->
+        <div class="editor-toolbar" style="display: none;">
+          <div class="toolbar-group">
+            <button id="tool-pan" class="tool-btn active" title="移動 (スペースキー + ドラッグ)">
+              <i data-lucide="hand"></i>
+            </button>
+            <button id="tool-brush" class="tool-btn" title="ブラシ描き込み (B)">
+              <i data-lucide="paint-brush"></i>
+            </button>
+            <button id="tool-eraser" class="tool-btn" title="消しゴム (E)">
+              <i data-lucide="eraser"></i>
+            </button>
+          </div>
+
+          <div class="toolbar-divider"></div>
+
+          <!-- Brush Options -->
+          <div class="brush-settings" style="display: none;">
+            <div class="brush-slider-wrapper">
+              <i data-lucide="circle-dot" class="icon-sm"></i>
+              <input type="range" id="brush-size" min="1" max="40" value="4" title="ブラシサイズ">
+              <span id="brush-size-val">4px</span>
+            </div>
+          </div>
+
+          <div class="toolbar-group">
+            <button id="btn-undo" class="tool-btn" title="元に戻す (Ctrl+Z)" disabled>
+              <i data-lucide="undo"></i>
+            </button>
+            <button id="btn-redo" class="tool-btn" title="やり直す (Ctrl+Y)" disabled>
+              <i data-lucide="redo"></i>
+            </button>
+          </div>
+
+          <div class="toolbar-divider"></div>
+
+          <div class="toolbar-group">
+            <button id="btn-zoom-in" class="tool-btn" title="拡大">
+              <i data-lucide="zoom-in"></i>
+            </button>
+            <button id="btn-zoom-out" class="tool-btn" title="縮小">
+              <i data-lucide="zoom-out"></i>
+            </button>
+            <button id="btn-zoom-fit" class="tool-btn" title="画面に合わせる">
+              <i data-lucide="maximize-2"></i>
+            </button>
+            <span id="zoom-percent" class="zoom-text">100%</span>
+          </div>
+
+          <div class="toolbar-divider"></div>
+
+          <div class="toolbar-group view-modes">
+            <button id="view-split" class="tool-btn active" title="分割スライダー表示">
+              <i data-lucide="columns-2"></i>
+            </button>
+            <button id="view-side" class="tool-btn" title="並べて表示">
+              <i data-lucide="layout-grid"></i>
+            </button>
+            <button id="view-single" class="tool-btn" title="線画のみ表示">
+              <i data-lucide="file-image"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Workspaces (Canvas Displays) -->
+        <div id="workspace-views" class="workspace-views" style="display: none;">
+          <!-- 1. Split Drag View Container -->
+          <div id="split-view-container" class="view-wrapper active">
+            <div class="split-viewport">
+              <!-- Left side: Original Image -->
+              <div id="original-layer" class="viewport-layer original-layer">
+                <canvas id="photo-canvas"></canvas>
+              </div>
+              <!-- Right side: Generated Line Art (overlayed) -->
+              <div id="processed-layer" class="viewport-layer processed-layer">
+                <div class="canvas-container">
+                  <!-- Base line art from filters -->
+                  <canvas id="line-canvas"></canvas>
+                  <!-- Drawing overlay for touch ups -->
+                  <canvas id="draw-canvas"></canvas>
+                </div>
+              </div>
+              <!-- Drag Handle Bar -->
+              <div id="split-divider" class="split-divider">
+                <div class="divider-line"></div>
+                <div class="divider-handle">
+                  <i data-lucide="chevrons-left-right"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 2. Side by Side View Container -->
+          <div id="side-view-container" class="view-wrapper">
+            <div class="side-pane">
+              <div class="pane-label">元の写真</div>
+              <div class="pane-content">
+                <canvas id="side-photo-canvas"></canvas>
+              </div>
+            </div>
+            <div class="side-pane">
+              <div class="pane-label">生成された線画</div>
+              <div class="pane-content">
+                <div class="canvas-container">
+                  <canvas id="side-line-canvas"></canvas>
+                  <canvas id="side-draw-canvas"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Single View Container (Line Art Only) -->
+          <div id="single-view-container" class="view-wrapper">
+            <div class="single-viewport">
+              <div class="canvas-container">
+                <canvas id="single-line-canvas"></canvas>
+                <canvas id="single-draw-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="loader" class="loader-overlay" style="display: none;">
+          <div class="loader-spinner"></div>
+          <p id="loader-msg">画像を処理中...</p>
+        </div>
+
+      </section>
+
+      <!-- Right Control Panel: Export & Utilities -->
+      <aside class="control-panel side-right">
+        <div class="panel-section">
+          <h3><i data-lucide="download"></i> エクスポート設定</h3>
+          
+          <!-- Export Resolution -->
+          <div class="control-group">
+            <label for="export-scale">エクスポート解像度</label>
+            <div class="custom-select-wrapper">
+              <select id="export-scale">
+                <option value="1">標準解像度 (等倍)</option>
+                <option value="2" selected>高解像度 (2倍 - 推奨)</option>
+                <option value="4">超高解像度 (4倍 - CAD/印刷用)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="export-options-list">
+            <!-- PNG White Background -->
+            <button id="export-png-white" class="btn btn-outline-export">
+              <div class="btn-icon-title">
+                <i data-lucide="file-image"></i>
+                <div class="btn-meta">
+                  <span class="title">PNG 画像 (白背景)</span>
+                  <span class="subtitle">標準的なテクニカルイラスト</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-right"></i>
+            </button>
+
+            <!-- PNG Transparent Background -->
+            <button id="export-png-trans" class="btn btn-outline-export">
+              <div class="btn-icon-title">
+                <i data-lucide="image"></i>
+                <div class="btn-meta">
+                  <span class="title">PNG 画像 (背景透過)</span>
+                  <span class="subtitle">合成・レイアウト編集に最適</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-right"></i>
+            </button>
+
+            <!-- SVG Vector -->
+            <button id="export-svg" class="btn btn-primary-export">
+              <div class="btn-icon-title">
+                <i data-lucide="vector"></i>
+                <div class="btn-meta">
+                  <span class="title">SVG ベクター形式</span>
+                  <span class="subtitle">CAD・Illustratorで編集可能</span>
+                </div>
+              </div>
+              <div class="badge-premium">高精度</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h4><i data-lucide="help-circle"></i> 操作ガイド</h4>
+          <ul class="help-list">
+            <li><kbd>スペース</kbd> + ドラッグでキャンバスをスクロールします。</li>
+            <li><kbd>B</kbd> でブラシを描写、<kbd>E</kbd> で消しゴムツールに切り替えます。</li>
+            <li>細部が途切れる場合は、<strong>前処理の「平滑化」を低く</strong>するか、<strong>「コントラスト」を上げて</strong>みてください。</li>
+            <li>背景の影や不要な輪郭は、<strong>「消しゴム」ツール</strong>で綺麗に消去できます。</li>
+          </ul>
+        </div>
+
+        <div class="panel-section info-box">
+          <div class="info-icon"><i data-lucide="shield-check"></i></div>
+          <div class="info-content">
+            <h5>100% プライバシー保護</h5>
+            <p>画像はすべてお使いのデバイス上で安全に処理されます。外部サーバーへの送信は一切行われません。</p>
+          </div>
+        </div>
+      </aside>
+
+    </main>
+  </div>
+
+  <!-- Standard Tracing Library for SVGs (Potrace JS wrapper) -->
+  <script src="https://cdn.jsdelivr.net/npm/potrace-js@1.0.0/dist/potrace.min.js" onerror="console.warn('Potrace loading failed, falling back to local implementation')"></script>
+  
+  <!-- App Scripts -->
+  <script src="filters.js"></script>
+  <script src="editor.js"></script>
+  <script src="vectorizer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
